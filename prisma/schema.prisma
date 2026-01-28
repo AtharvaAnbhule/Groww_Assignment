@@ -1,0 +1,179 @@
+// This is your Prisma schema file for FinBoard
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model - stores user information
+model User {
+  id         String      @id @default(cuid())
+  email      String      @unique
+  name       String?
+  avatarUrl  String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  
+  // Relations
+  dashboards Dashboard[]
+  apiKeys    UserApiKey[]
+  
+  @@map("users")
+}
+
+// User API keys for financial services
+model UserApiKey {
+  id        String   @id @default(cuid())
+  provider  String   // "alpha_vantage", "finnhub", etc.
+  apiKey    String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, provider])
+  @@index([userId])
+  @@map("user_api_keys")
+}
+
+// Dashboard model - each user can have multiple dashboards
+model Dashboard {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isDefault   Boolean  @default(false)
+  isTemplate  Boolean  @default(false) // For pre-built templates
+  templateCategory String? // "stocks", "crypto", "forex", etc.
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  widgets     Widget[]
+  
+  @@index([userId])
+  @@index([isTemplate])
+  @@map("dashboards")
+}
+
+// Widget types enumeration
+enum WidgetType {
+  CHART_LINE
+  CHART_CANDLESTICK
+  CHART_AREA
+  TABLE
+  FINANCE_CARD
+  WATCHLIST
+  MARKET_GAINERS
+  MARKET_LOSERS
+  PERFORMANCE_METRICS
+  NEWS_FEED
+  PORTFOLIO_SUMMARY
+}
+
+// Data formatting options
+enum DataFormat {
+  CURRENCY_USD
+  CURRENCY_EUR
+  CURRENCY_GBP
+  CURRENCY_INR
+  PERCENTAGE
+  NUMBER
+  NUMBER_COMPACT
+  RAW
+}
+
+// Widget model - individual dashboard widgets
+model Widget {
+  id              String       @id @default(cuid())
+  type            WidgetType
+  title           String
+  
+  // API Configuration stored as JSON
+  // Contains: endpoint, provider, symbol, fieldMappings, etc.
+  apiConfig       Json         @default("{}")
+  
+  // Display configuration stored as JSON
+  // Contains: colors, showLegend, chartType, tableColumns, etc.
+  displayConfig   Json         @default("{}")
+  
+  // Data formatting
+  dataFormat      DataFormat   @default(RAW)
+  
+  // Refresh settings
+  refreshInterval Int          @default(60) // seconds
+  isAutoRefresh   Boolean      @default(true)
+  
+  // Status
+  isVisible       Boolean      @default(true)
+  lastDataFetch   DateTime?
+  lastError       String?
+  
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  
+  // Relations
+  dashboardId     String
+  dashboard       Dashboard    @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+  layout          WidgetLayout?
+  
+  @@index([dashboardId])
+  @@index([type])
+  @@map("widgets")
+}
+
+// Widget Layout - position and size on the grid
+model WidgetLayout {
+  id       String @id @default(cuid())
+  
+  // Grid position (react-grid-layout compatible)
+  x        Int    @default(0)
+  y        Int    @default(0)
+  w        Int    @default(4)  // width in grid units
+  h        Int    @default(3)  // height in grid units
+  
+  // Constraints
+  minW     Int    @default(2)
+  minH     Int    @default(2)
+  maxW     Int?
+  maxH     Int?
+  
+  // Behavior
+  static   Boolean @default(false) // If true, not draggable/resizable
+  
+  // Relations
+  widgetId String @unique
+  widget   Widget @relation(fields: [widgetId], references: [id], onDelete: Cascade)
+  
+  @@map("widget_layouts")
+}
+
+// Dashboard Template - pre-built dashboard configurations
+model DashboardTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  category    String   // "stocks", "crypto", "forex", "mixed"
+  thumbnail   String?  // URL to preview image
+  
+  // Full configuration as JSON (widgets + layouts)
+  config      Json
+  
+  isActive    Boolean  @default(true)
+  usageCount  Int      @default(0)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([category])
+  @@index([isActive])
+  @@map("dashboard_templates")
+}
